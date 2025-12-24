@@ -62,7 +62,7 @@ git commit -m 'deploy'
 
 # 4. 強制推送到 gh-pages 分支
 # 請將 <USERNAME> 替換為您的 GitHub 帳號名稱
-git push -f https://github.com/<USERNAME>/countShop.git main:gh-pages
+git push -f https://github.com/shihci/countShop.git main:gh-pages
 
 # 5. 回到上層目錄
 cd ..

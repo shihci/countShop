@@ -1,85 +1,107 @@
 <template>
-  <div class="glass-card p-3 mb-0">
-    <h3 class="h5 fw-bold mb-3 gradient-text">📊 成本結構分析</h3>
-    
-    <div class="row g-3">
-      <!-- 蝦皮成本結構 -->
-      <div class="col-md-6" v-if="shopeeCostBreakdown.normal && shopeeCostBreakdown.normal.total">
-        <h4 class="h6 fw-bold mb-3 text-primary">🛒 蝦皮成本結構</h4>
+  <div class="glass-card p-0 mb-0 overflow-hidden">
+    <!-- 標題與分頁 -->
+    <div class="p-3 bg-light border-bottom">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h3 class="h5 fw-bold mb-0 gradient-text">📊 成本結構分析</h3>
         
-        <div class="mb-3">
-          <div class="small mb-1">一般售價成本</div>
-          <div class="progress mb-1" style="height: 20px;">
-            <div class="progress-bar bg-warning" :style="{ width: getPercentage(shopeeCostBreakdown.normal.productCost, shopeeCostBreakdown.normal.total) + '%' }" title="商品成本">
-              {{ shopeeCostBreakdown.normal.productCost }}
-            </div>
-            <div class="progress-bar bg-info" :style="{ width: getPercentage(shopeeCostBreakdown.normal.activityCost, shopeeCostBreakdown.normal.total) + '%' }" title="活動費">
-              {{ shopeeCostBreakdown.normal.activityCost }}
-            </div>
-            <div class="progress-bar bg-primary" :style="{ width: getPercentage(shopeeCostBreakdown.normal.paymentCost, shopeeCostBreakdown.normal.total) + '%' }" title="金流費">
-              {{ shopeeCostBreakdown.normal.paymentCost }}
-            </div>
-            <div class="progress-bar bg-success" :style="{ width: getPercentage(shopeeCostBreakdown.normal.profit, shopeeCostBreakdown.normal.total) + '%' }" title="利潤">
-              {{ shopeeCostBreakdown.normal.profit }}
+        <ul class="nav nav-pills nav-sm" role="tablist">
+          <li class="nav-item">
+            <button 
+              class="nav-link py-1 px-3 small fw-bold" 
+              :class="{ active: activeTab === 'shopee' }"
+              @click="activeTab = 'shopee'"
+            >
+              🛒 蝦皮
+            </button>
+          </li>
+          <li class="nav-item">
+            <button 
+              class="nav-link py-1 px-3 small fw-bold" 
+              :class="{ active: activeTab === 'maihuo' }"
+              @click="activeTab = 'maihuo'"
+            >
+              📦 賣貨便
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+    
+    <div class="p-3">
+      <!-- 蝦皮內容 -->
+      <div v-show="activeTab === 'shopee'" class="animate-fade-in">
+        <div class="row g-3">
+          <!-- 1. 一般價 -->
+          <div class="col-md-6" v-if="shopeeCostBreakdown.normal">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-primary">一般價格</span>
+                <span class="fw-bold text-dark">${{ shopeeCostBreakdown.normal.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(shopeeCostBreakdown.normal)" :total="shopeeCostBreakdown.normal.total" />
             </div>
           </div>
-          <small class="text-muted">總額：${{ shopeeCostBreakdown.normal.total }}</small>
-        </div>
 
-        <div v-if="useDiscountCost && shopeeCostBreakdown.discount && shopeeCostBreakdown.discount.total">
-          <div class="small mb-1">優惠價成本</div>
-          <div class="progress mb-1" style="height: 20px;">
-            <div class="progress-bar bg-warning" :style="{ width: getPercentage(shopeeCostBreakdown.discount.productCost, shopeeCostBreakdown.discount.total) + '%' }" title="商品成本">
-              {{ shopeeCostBreakdown.discount.productCost }}
-            </div>
-            <div class="progress-bar bg-info" :style="{ width: getPercentage(shopeeCostBreakdown.discount.activityCost, shopeeCostBreakdown.discount.total) + '%' }" title="活動費">
-              {{ shopeeCostBreakdown.discount.activityCost }}
-            </div>
-            <div class="progress-bar bg-primary" :style="{ width: getPercentage(shopeeCostBreakdown.discount.paymentCost, shopeeCostBreakdown.discount.total) + '%' }" title="金流費">
-              {{ shopeeCostBreakdown.discount.paymentCost }}
-            </div>
-            <div class="progress-bar bg-success" :style="{ width: getPercentage(shopeeCostBreakdown.discount.profit, shopeeCostBreakdown.discount.total) + '%' }" title="利潤">
-              {{ shopeeCostBreakdown.discount.profit }}
+          <!-- 2. 特定節日價 -->
+          <div class="col-md-6" v-if="shopeeCostBreakdown.holiday">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-danger">特定節日</span>
+                <span class="fw-bold text-dark">${{ shopeeCostBreakdown.holiday.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(shopeeCostBreakdown.holiday)" :total="shopeeCostBreakdown.holiday.total" />
             </div>
           </div>
-          <small class="text-muted">總額：${{ shopeeCostBreakdown.discount.total }}</small>
+
+          <!-- 3. 一般優惠價 -->
+          <div class="col-md-6" v-if="useDiscountCost && shopeeCostBreakdown.discount">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-info">優惠價格</span>
+                <span class="fw-bold text-dark">${{ shopeeCostBreakdown.discount.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(shopeeCostBreakdown.discount)" :total="shopeeCostBreakdown.discount.total" />
+            </div>
+          </div>
+
+          <!-- 4. 特定節日優惠價 -->
+          <div class="col-md-6" v-if="useDiscountCost && shopeeCostBreakdown.holidayDiscount">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-purple text-white" style="background-color: #6f42c1;">優惠特定日</span>
+                <span class="fw-bold text-dark">${{ shopeeCostBreakdown.holidayDiscount.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(shopeeCostBreakdown.holidayDiscount)" :total="shopeeCostBreakdown.holidayDiscount.total" />
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- 賣貨便成本結構 -->
-      <div class="col-md-6" v-if="maihuoCostBreakdown.normal && maihuoCostBreakdown.normal.total">
-        <h4 class="h6 fw-bold mb-3 text-success">📦 賣貨便成本結構</h4>
-        
-        <div class="mb-3">
-          <div class="small mb-1">一般售價成本</div>
-          <div class="progress mb-1" style="height: 20px;">
-            <div class="progress-bar bg-warning" :style="{ width: getPercentage(maihuoCostBreakdown.normal.productCost, maihuoCostBreakdown.normal.total) + '%' }" title="商品成本">
-              {{ maihuoCostBreakdown.normal.productCost }}
-            </div>
-            <div class="progress-bar bg-info" :style="{ width: getPercentage(maihuoCostBreakdown.normal.serviceCost, maihuoCostBreakdown.normal.total) + '%' }" title="服務費">
-              {{ maihuoCostBreakdown.normal.serviceCost }}
-            </div>
-            <div class="progress-bar bg-success" :style="{ width: getPercentage(maihuoCostBreakdown.normal.profit, maihuoCostBreakdown.normal.total) + '%' }" title="利潤">
-              {{ maihuoCostBreakdown.normal.profit }}
+      <!-- 賣貨便內容 -->
+      <div v-show="activeTab === 'maihuo'" class="animate-fade-in">
+        <div class="row g-3">
+          <!-- 1. 一般價 -->
+          <div class="col-md-6" v-if="maihuoCostBreakdown.normal">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-success">一般價格</span>
+                <span class="fw-bold text-dark">${{ maihuoCostBreakdown.normal.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(maihuoCostBreakdown.normal)" :total="maihuoCostBreakdown.normal.total" />
             </div>
           </div>
-          <small class="text-muted">總額：${{ maihuoCostBreakdown.normal.total }}</small>
-        </div>
 
-        <div v-if="useDiscountCost && maihuoCostBreakdown.discount && maihuoCostBreakdown.discount.total">
-          <div class="small mb-1">優惠價成本</div>
-          <div class="progress mb-1" style="height: 20px;">
-            <div class="progress-bar bg-warning" :style="{ width: getPercentage(maihuoCostBreakdown.discount.productCost, maihuoCostBreakdown.discount.total) + '%' }" title="商品成本">
-              {{ maihuoCostBreakdown.discount.productCost }}
-            </div>
-            <div class="progress-bar bg-info" :style="{ width: getPercentage(maihuoCostBreakdown.discount.serviceCost, maihuoCostBreakdown.discount.total) + '%' }" title="服務費">
-              {{ maihuoCostBreakdown.discount.serviceCost }}
-            </div>
-            <div class="progress-bar bg-success" :style="{ width: getPercentage(maihuoCostBreakdown.discount.profit, maihuoCostBreakdown.discount.total) + '%' }" title="利潤">
-              {{ maihuoCostBreakdown.discount.profit }}
+          <!-- 2. 優惠價 -->
+          <div class="col-md-6" v-if="useDiscountCost && maihuoCostBreakdown.discount">
+            <div class="p-3 bg-white rounded-3 border h-100 shadow-sm">
+              <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+                <span class="badge bg-info">優惠價格</span>
+                <span class="fw-bold text-dark">${{ maihuoCostBreakdown.discount.total }}</span>
+              </div>
+              <CostBar :items="getCostItems(maihuoCostBreakdown.discount)" :total="maihuoCostBreakdown.discount.total" />
             </div>
           </div>
-          <small class="text-muted">總額：${{ maihuoCostBreakdown.discount.total }}</small>
         </div>
       </div>
     </div>
@@ -87,10 +109,13 @@
 </template>
 
 <script setup>
+import { ref } from 'vue';
+import CostBar from './CostBar.vue';
+
 defineProps({
   shopeeCostBreakdown: {
     type: Object,
-    default: () => ({ normal: {}, discount: {} })
+    default: () => ({ normal: {}, holiday: {}, discount: {}, holidayDiscount: {} })
   },
   maihuoCostBreakdown: {
     type: Object,
@@ -102,8 +127,43 @@ defineProps({
   }
 });
 
-const getPercentage = (value, total) => {
-  if (!total || total === 0) return 0;
-  return Math.round((value / total) * 100);
+const activeTab = ref('shopee');
+
+const getCostItems = (data) => {
+  if (!data) return [];
+  const items = [
+    { label: '商品成本', value: data.productCost, color: 'bg-warning' },
+    { label: '集運費', value: data.forwardingCost, color: 'bg-secondary' },
+    { label: '活動費', value: data.activityCost, color: 'bg-info' },
+    { label: '金流費', value: data.paymentCost, color: 'bg-primary' },
+    { label: '服務費', value: data.serviceCost, color: 'bg-dark' },
+    { label: '運費', value: data.shippingCost, color: 'bg-dark' },
+    { label: '節日費', value: data.holidayCost, color: 'bg-danger' },
+    { label: '利潤', value: data.profit, color: 'bg-success' }
+  ];
+  return items.filter(item => item.value !== 0 || item.label === '利潤');
 };
 </script>
+
+<style scoped>
+.nav-pills .nav-link {
+  color: #6c757d;
+  background-color: transparent;
+  transition: all 0.2s;
+}
+.nav-pills .nav-link.active {
+  color: #fff;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 2px 4px rgba(16, 185, 129, 0.2);
+}
+.nav-pills .nav-link:hover:not(.active) {
+  background-color: #e9ecef;
+}
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-in-out;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+</style>

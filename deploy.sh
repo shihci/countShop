@@ -17,7 +17,7 @@ git checkout -b main
 git add -A
 git commit -m 'deploy'
 
-# 部署到 https://<USERNAME>.github.io/<REPO>
-git push -f git@github.com:<USERNAME>/countShop.git main:gh-pages
+# 部署到 https://shihci.github.io/countShop
+git push -f https://github.com/shihci/countShop.git main:gh-pages
 
 cd -

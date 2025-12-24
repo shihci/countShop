@@ -9,6 +9,7 @@
 
       <!-- 輸入表單 -->
       <InputForm
+        v-model:productName="productName"
         v-model:productCostInput="productCostInput"
         v-model:discountCostInput="discountCostInput"
         v-model:exchangeRate="exchangeRate"
@@ -24,6 +25,8 @@
         v-model:shopeeTargetProfit="shopeeTargetProfit"
         v-model:maihuoServiceFee="maihuoServiceFee"
         v-model:maihuoEnableServiceFee="maihuoEnableServiceFee"
+        v-model:maihuoPaymentFee="maihuoPaymentFee"
+        v-model:maihuoEnablePaymentFee="maihuoEnablePaymentFee"
         v-model:maihuoForwardingCost="maihuoForwardingCost"
         v-model:maihuoTargetProfit="maihuoTargetProfit"
         v-model:sameProfitEnabled="sameProfitEnabled"
@@ -79,6 +82,9 @@ import ResultDisplay from './components/ResultDisplay.vue';
 import CostBreakdown from './components/CostBreakdown.vue';
 import HistoryTable from './components/HistoryTable.vue';
 
+// 基本輸入
+const productName = ref('');
+
 // 使用計算器
 const {
   productCostInput,
@@ -96,6 +102,8 @@ const {
   shopeeTargetProfit,
   maihuoServiceFee,
   maihuoEnableServiceFee,
+  maihuoPaymentFee,
+  maihuoEnablePaymentFee,
   maihuoForwardingCost,
   maihuoTargetProfit,
   sameProfitEnabled,
@@ -123,6 +131,7 @@ const handleSave = (data) => {
     success = updateRecord(editingId.value, data);
     if (success) {
       editingId.value = null; // 清除編輯狀態
+      productName.value = ''; // 清空商品名稱
       alert('✅ 更新成功！');
     } else {
       alert('❌ 更新失敗，請稍後再試。');
@@ -131,6 +140,7 @@ const handleSave = (data) => {
     // 新增記錄
     success = saveCalculation(data);
     if (success) {
+      productName.value = ''; // 清空商品名稱
       alert('✅ 儲存成功！');
     } else {
       alert('❌ 儲存失敗，請稍後再試。');
@@ -153,16 +163,27 @@ const handleEdit = (record) => {
   // 設置編輯狀態
   editingId.value = record.id;
   
-  // 回填商品成本
+  // 回填資料
+  productName.value = record.productName || '';
   productCostInput.value = record.productCostInput;
-  if (record.discountCostInput) {
-    discountCostInput.value = record.discountCostInput;
-  }
-  useRMB.value = record.useRMB || true;
+  discountCostInput.value = record.discountCostInput || 0;
   
-  // 從販售價和利潤反推目標利潤
+  // 1. 自動判斷是否勾選優惠價 (如果有優惠成本值)
+  useDiscountCost.value = record.useDiscountCost || (record.discountCostInput > 0);
+  
+  // 2. 處理匯率與人民幣勾選
+  useRMB.value = record.useRMB !== undefined ? record.useRMB : true;
+  exchangeRate.value = record.exchangeRate || 4.5;
+
+  // 3. 從販售價和利潤反推目標利潤
   shopeeTargetProfit.value = record.shopeeProfit;
   maihuoTargetProfit.value = record.maihuoProfit;
+  
+  // 4. 自動判斷同利潤 (如果兩者利潤一致)
+  sameProfitEnabled.value = (record.shopeeProfit === record.maihuoProfit);
+  
+  // 5. 確保賣貨便金流費率正確顯示 (維持默認 2.2)
+  // 如果未來支援儲存費率，可在此處回填
   
   // 滾動到頁面頂部讓用戶看到回填的數據
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -174,12 +195,18 @@ const handleEdit = (record) => {
 // 從表單觸發的儲存
 const handleSaveFromForm = () => {
   const data = {
+    productName: productName.value,
     productCostInput: productCostInput.value,
     useRMB: useRMB.value,
+    exchangeRate: exchangeRate.value, // 新增：儲存匯率
     shopeeSellingPrice: shopeeSellingPrices.value.normalPrice,
+    shopeeHolidayPrice: shopeeSellingPrices.value.holidayPrice, // 新增
     shopeeProfit: shopeeActualProfit.value.normal,
-    shopeeDiscountPrice: shopeeSellingPrices.value.discountPrice,
+    shopeeHolidayProfit: shopeeActualProfit.value.holiday, // 新增
+    shopeeDiscountPrice: shopeeSellingPrices.value.normalDiscountPrice,
+    shopeeDiscountHolidayPrice: shopeeSellingPrices.value.holidayDiscountPrice, // 新增
     shopeeDiscountProfit: shopeeActualProfit.value.discount,
+    shopeeDiscountHolidayProfit: shopeeActualProfit.value.holidayDiscount, // 新增
     maihuoSellingPrice: maihuoSellingPrices.value.normalPrice,
     maihuoProfit: maihuoActualProfit.value.normal,
     maihuoDiscountPrice: maihuoSellingPrices.value.discountPrice,

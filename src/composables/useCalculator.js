@@ -19,7 +19,7 @@ export function useCalculator() {
     const shopeePaymentFee = ref(2.5);
     const shopeeServiceFee = ref(6);
     const shopeeHolidayFee = ref(2);
-    const shopeeEnableHolidayFee = ref(false);
+    // const shopeeEnableHolidayFee = ref(false); // 已移除
     const shopeeShippingCost = ref(45);
     const shopeeForwardingCost = ref(20);
     const shopeeTargetProfit = ref(0);
@@ -47,34 +47,37 @@ export function useCalculator() {
     // 計算轉換後的成本（台幣）
     const productCost = computed(() => {
         if (useRMB.value) {
-            return productCostInput.value * exchangeRate.value;
+            return Math.round(productCostInput.value * exchangeRate.value);
         }
         return productCostInput.value;
     });
 
     const discountCost = computed(() => {
         if (useRMB.value) {
-            return discountCostInput.value * exchangeRate.value;
+            return Math.round(discountCostInput.value * exchangeRate.value);
         }
         return discountCostInput.value;
     });
 
+    // 共用參數
+    const commonParams = computed(() => ({
+        productCost: productCost.value,
+        discountCost: discountCost.value,
+        useDiscountCost: useDiscountCost.value
+    }));
+
     // 計算蝦皮販售價
     const shopeeSellingPrices = computed(() => {
-        if (productCostInput.value <= 0 || shopeeTargetProfit.value < 0) {
-            return { normalPrice: 0, discountPrice: 0 };
+        if (!productCostInput.value || productCostInput.value <= 0) {
+            return { normalPrice: 0, holidayPrice: 0, normalDiscountPrice: 0, holidayDiscountPrice: 0 };
         }
-
         return calculateShopeePrice({
             targetProfit: shopeeTargetProfit.value,
-            productCost: productCost.value,
-            discountCost: discountCost.value,
-            useDiscountCost: useDiscountCost.value,
+            ...commonParams.value,
             activityFee: shopeeActivityFee.value,
             paymentFee: shopeePaymentFee.value,
             serviceFee: shopeeServiceFee.value,
             holidayFee: shopeeHolidayFee.value,
-            enableHolidayFee: shopeeEnableHolidayFee.value,
             shippingCost: shopeeShippingCost.value,
             forwardingCost: shopeeForwardingCost.value
         });
@@ -82,15 +85,12 @@ export function useCalculator() {
 
     // 計算賣貨便販售價
     const maihuoSellingPrices = computed(() => {
-        if (productCostInput.value <= 0 || maihuoTargetProfit.value < 0) {
+        if (!productCostInput.value || productCostInput.value <= 0) {
             return { normalPrice: 0, discountPrice: 0 };
         }
-
         return calculateMaihuoPrice({
             targetProfit: maihuoTargetProfit.value,
-            productCost: productCost.value,
-            discountCost: discountCost.value,
-            useDiscountCost: useDiscountCost.value,
+            ...commonParams.value,
             serviceFee: maihuoServiceFee.value,
             enableServiceFee: maihuoEnableServiceFee.value,
             forwardingCost: maihuoForwardingCost.value
@@ -99,122 +99,78 @@ export function useCalculator() {
 
     // 計算蝦皮實際利潤
     const shopeeActualProfit = computed(() => {
-        if (shopeeSellingPrices.value.normalPrice === 0) return { normal: 0, discount: 0 };
-
-        const normal = calculateProfit(shopeeSellingPrices.value.normalPrice, {
-            productCost: productCost.value,
-            discountCost: discountCost.value,
+        if (!productCostInput.value || productCostInput.value <= 0) {
+            return { normal: 0, holiday: 0, discount: 0, holidayDiscount: 0 };
+        }
+        const params = {
+            ...commonParams.value,
             activityFee: shopeeActivityFee.value,
             paymentFee: shopeePaymentFee.value,
             serviceFee: shopeeServiceFee.value,
             holidayFee: shopeeHolidayFee.value,
-            enableHolidayFee: shopeeEnableHolidayFee.value,
             shippingCost: shopeeShippingCost.value,
             forwardingCost: shopeeForwardingCost.value
-        }, 'shopee', false);
+        };
 
-        let discount = 0;
-        if (useDiscountCost.value && shopeeSellingPrices.value.discountPrice > 0) {
-            discount = calculateProfit(shopeeSellingPrices.value.discountPrice, {
-                productCost: productCost.value,
-                discountCost: discountCost.value,
-                activityFee: shopeeActivityFee.value,
-                paymentFee: shopeePaymentFee.value,
-                serviceFee: shopeeServiceFee.value,
-                holidayFee: shopeeHolidayFee.value,
-                enableHolidayFee: shopeeEnableHolidayFee.value,
-                shippingCost: shopeeShippingCost.value,
-                forwardingCost: shopeeForwardingCost.value
-            }, 'shopee', true);
-        }
-
-        return { normal, discount };
+        return {
+            normal: calculateProfit(shopeeSellingPrices.value.normalPrice, params, 'shopee', false, false),
+            holiday: calculateProfit(shopeeSellingPrices.value.holidayPrice, params, 'shopee', false, true),
+            discount: calculateProfit(shopeeSellingPrices.value.normalDiscountPrice, params, 'shopee', true, false),
+            holidayDiscount: calculateProfit(shopeeSellingPrices.value.holidayDiscountPrice, params, 'shopee', true, true)
+        };
     });
 
     // 計算賣貨便實際利潤
     const maihuoActualProfit = computed(() => {
-        if (maihuoSellingPrices.value.normalPrice === 0) return { normal: 0, discount: 0 };
-
-        const normal = calculateProfit(maihuoSellingPrices.value.normalPrice, {
-            productCost: productCost.value,
-            discountCost: discountCost.value,
+        if (!productCostInput.value || productCostInput.value <= 0) {
+            return { normal: 0, discount: 0 };
+        }
+        const params = {
+            ...commonParams.value,
             serviceFee: maihuoServiceFee.value,
             enableServiceFee: maihuoEnableServiceFee.value,
             forwardingCost: maihuoForwardingCost.value
-        }, 'maihuo', false);
+        };
 
-        let discount = 0;
-        if (useDiscountCost.value && maihuoSellingPrices.value.discountPrice > 0) {
-            discount = calculateProfit(maihuoSellingPrices.value.discountPrice, {
-                productCost: productCost.value,
-                discountCost: discountCost.value,
-                serviceFee: maihuoServiceFee.value,
-                enableServiceFee: maihuoEnableServiceFee.value,
-                forwardingCost: maihuoForwardingCost.value
-            }, 'maihuo', true);
-        }
-
-        return { normal, discount };
+        return {
+            normal: calculateProfit(maihuoSellingPrices.value.normalPrice, params, 'maihuo', false),
+            discount: calculateProfit(maihuoSellingPrices.value.discountPrice, params, 'maihuo', true)
+        };
     });
 
     // 計算蝦皮成本結構
     const shopeeCostBreakdown = computed(() => {
-        if (shopeeSellingPrices.value.normalPrice === 0) return { normal: {}, discount: {} };
-
-        const normal = calculateCostBreakdown(shopeeSellingPrices.value.normalPrice, {
-            productCost: productCost.value,
-            discountCost: discountCost.value,
+        const params = {
+            ...commonParams.value,
             activityFee: shopeeActivityFee.value,
             paymentFee: shopeePaymentFee.value,
             serviceFee: shopeeServiceFee.value,
             holidayFee: shopeeHolidayFee.value,
-            enableHolidayFee: shopeeEnableHolidayFee.value,
             shippingCost: shopeeShippingCost.value,
             forwardingCost: shopeeForwardingCost.value
-        }, 'shopee', false);
+        };
 
-        let discount = {};
-        if (useDiscountCost.value && shopeeSellingPrices.value.discountPrice > 0) {
-            discount = calculateCostBreakdown(shopeeSellingPrices.value.discountPrice, {
-                productCost: productCost.value,
-                discountCost: discountCost.value,
-                activityFee: shopeeActivityFee.value,
-                paymentFee: shopeePaymentFee.value,
-                serviceFee: shopeeServiceFee.value,
-                holidayFee: shopeeHolidayFee.value,
-                enableHolidayFee: shopeeEnableHolidayFee.value,
-                shippingCost: shopeeShippingCost.value,
-                forwardingCost: shopeeForwardingCost.value
-            }, 'shopee', true);
-        }
-
-        return { normal, discount };
+        return {
+            normal: calculateCostBreakdown(shopeeSellingPrices.value.normalPrice, params, 'shopee', false, false),
+            holiday: calculateCostBreakdown(shopeeSellingPrices.value.holidayPrice, params, 'shopee', false, true),
+            discount: calculateCostBreakdown(shopeeSellingPrices.value.normalDiscountPrice, params, 'shopee', true, false),
+            holidayDiscount: calculateCostBreakdown(shopeeSellingPrices.value.holidayDiscountPrice, params, 'shopee', true, true)
+        };
     });
 
     // 計算賣貨便成本結構
     const maihuoCostBreakdown = computed(() => {
-        if (maihuoSellingPrices.value.normalPrice === 0) return { normal: {}, discount: {} };
-
-        const normal = calculateCostBreakdown(maihuoSellingPrices.value.normalPrice, {
-            productCost: productCost.value,
-            discountCost: discountCost.value,
+        const params = {
+            ...commonParams.value,
             serviceFee: maihuoServiceFee.value,
             enableServiceFee: maihuoEnableServiceFee.value,
             forwardingCost: maihuoForwardingCost.value
-        }, 'maihuo', false);
+        };
 
-        let discount = {};
-        if (useDiscountCost.value && maihuoSellingPrices.value.discountPrice > 0) {
-            discount = calculateCostBreakdown(maihuoSellingPrices.value.discountPrice, {
-                productCost: productCost.value,
-                discountCost: discountCost.value,
-                serviceFee: maihuoServiceFee.value,
-                enableServiceFee: maihuoEnableServiceFee.value,
-                forwardingCost: maihuoForwardingCost.value
-            }, 'maihuo', true);
-        }
-
-        return { normal, discount };
+        return {
+            normal: calculateCostBreakdown(maihuoSellingPrices.value.normalPrice, params, 'maihuo', false),
+            discount: calculateCostBreakdown(maihuoSellingPrices.value.discountPrice, params, 'maihuo', true)
+        };
     });
 
     return {
@@ -230,7 +186,6 @@ export function useCalculator() {
         shopeePaymentFee,
         shopeeServiceFee,
         shopeeHolidayFee,
-        shopeeEnableHolidayFee,
         shopeeShippingCost,
         shopeeForwardingCost,
         shopeeTargetProfit,

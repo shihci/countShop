@@ -22,26 +22,37 @@
       <table class="table table-hover table-sm align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th class="small">時間</th>
-            <th class="small">成本 / 優惠成本</th>
-            <th class="small text-center" colspan="2">蝦皮</th>
-            <th class="small text-center" colspan="2">賣貨便</th>
-            <th class="small text-center">操作</th>
+            <th class="small py-2 border-end">商品名稱</th>
+            <th class="small py-2 border-end" style="min-width: 80px;">成本</th>
+            <!-- 蝦皮表頭 -->
+            <th class="small text-center py-2 border-end bg-shopee-header" colspan="2" style="background-color: #e3f2fd;">
+              🛒 蝦皮
+            </th>
+            <!-- 賣貨便表頭 -->
+            <th class="small text-center py-2 border-end bg-maihuo-header" colspan="2" style="background-color: #e8f5e9;">
+              📦 賣貨便
+            </th>
+            <th class="small text-center py-2 border-end" style="min-width: 80px;">時間</th>
+            <th class="small text-center py-2">操作</th>
           </tr>
           <tr>
-            <th></th>
-            <th></th>
-            <th class="small">一般價</th>
-            <th class="small">優惠價</th>
-            <th class="small">一般價</th>
-            <th class="small">優惠價</th>
+            <th class="border-end"></th>
+            <th class="border-end"></th>
+            <th class="small text-center border-end bg-shopee-sub-header" style="background-color: #f1f8ff;">一般 / 特定日</th>
+            <th class="small text-center border-end bg-shopee-sub-header" style="background-color: #f1f8ff;">一般優惠 / 特定日</th>
+            <th class="small text-center border-end bg-maihuo-sub-header" style="background-color: #f1f8e9;">一般價</th>
+            <th class="small text-center border-end bg-maihuo-sub-header" style="background-color: #f1f8e9;">優惠價</th>
+            <th class="border-end"></th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="record in history" :key="record.id" class="animate-fade-in">
-            <td class="small">{{ formatDate(record.timestamp) }}</td>
-            <td class="small">
+          <tr v-for="record in sortedHistory" :key="record.id" class="animate-fade-in">
+            <!-- 商品名稱 -->
+            <td class="small fw-semibold border-end">{{ record.productName || '-' }}</td>
+            
+            <!-- 成本 -->
+            <td class="small border-end">
               <div>
                 <span v-if="record.useRMB">¥{{ record.productCostInput }}</span>
                 <span v-else>${{ record.productCostInput }}</span>
@@ -52,26 +63,36 @@
                 (優惠)
               </div>
             </td>
-            <!-- 蝦皮 -->
-            <td class="small">
-              <div class="fw-semibold text-primary">${{ record.shopeeSellingPrice }}</div>
-              <div class="text-muted" style="font-size: 0.75rem">利潤: ${{ record.shopeeProfit }}</div>
-            </td>
-            <td class="small">
-              <div v-if="record.useDiscountCost && record.shopeeDiscountPrice" class="fw-semibold text-primary">
-                ${{ record.shopeeDiscountPrice }}
+
+            <!-- 蝦皮資料 -->
+            <td class="small border-end" style="background-color: #f8fbff;">
+              <div class="fw-semibold text-primary">
+                ${{ record.shopeeSellingPrice }}
+                <span v-if="record.shopeeHolidayPrice" class="text-danger"> / ${{ record.shopeeHolidayPrice }}</span>
               </div>
-              <div v-if="record.useDiscountCost && record.shopeeDiscountProfit" class="text-muted" style="font-size: 0.75rem">
-                利潤: ${{ record.shopeeDiscountProfit }}
+              <div class="text-muted" style="font-size: 0.75rem">
+                利: ${{ record.shopeeProfit }}
+                <span v-if="record.shopeeHolidayProfit"> / ${{ record.shopeeHolidayProfit }}</span>
+              </div>
+            </td>
+            <td class="small border-end" style="background-color: #f8fbff;">
+              <div v-if="record.useDiscountCost" class="fw-semibold text-primary">
+                ${{ record.shopeeDiscountPrice }}
+                <span v-if="record.shopeeDiscountHolidayPrice" class="text-danger"> / ${{ record.shopeeDiscountHolidayPrice }}</span>
+              </div>
+              <div v-if="record.useDiscountCost" class="text-muted" style="font-size: 0.75rem">
+                利: ${{ record.shopeeDiscountProfit }}
+                <span v-if="record.shopeeDiscountHolidayProfit"> / ${{ record.shopeeDiscountHolidayProfit }}</span>
               </div>
               <span v-if="!record.useDiscountCost" class="text-muted">-</span>
             </td>
-            <!-- 賣貨便 -->
-            <td class="small">
+
+            <!-- 賣貨便資料 -->
+            <td class="small border-end" style="background-color: #f9fbf9;">
               <div class="fw-semibold text-success">${{ record.maihuoSellingPrice }}</div>
               <div class="text-muted" style="font-size: 0.75rem">利潤: ${{ record.maihuoProfit }}</div>
             </td>
-            <td class="small">
+            <td class="small border-end" style="background-color: #f9fbf9;">
               <div v-if="record.useDiscountCost && record.maihuoDiscountPrice" class="fw-semibold text-success">
                 ${{ record.maihuoDiscountPrice }}
               </div>
@@ -80,6 +101,13 @@
               </div>
               <span v-if="!record.useDiscountCost" class="text-muted">-</span>
             </td>
+
+            <!-- 時間 -->
+            <td class="small text-muted border-end" style="font-size: 0.75rem;">
+              {{ formatDate(record.timestamp) }}
+            </td>
+
+            <!-- 操作 -->
             <td class="text-center">
               <button
                 class="btn btn-sm btn-outline-primary me-1"
@@ -120,6 +148,25 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['delete', 'clear', 'edit']);
+
+// 排序邏輯：成本由小到大 > 蝦皮建議售價由小到大
+const sortedHistory = computed(() => {
+  return [...props.history].sort((a, b) => {
+    // 1. 比較商品成本 (由小到大)
+    const costA = Number(a.productCostInput) || 0;
+    const costB = Number(b.productCostInput) || 0;
+    
+    if (costA !== costB) {
+      return costA - costB;
+    }
+    
+    // 2. 如果成本相同，比較蝦皮建議售價 (由小到大)
+    const priceA = Number(a.shopeeSellingPrice) || 0;
+    const priceB = Number(b.shopeeSellingPrice) || 0;
+    
+    return priceA - priceB;
+  });
+});
 
 const handleEdit = (record) => {
   emit('edit', record);

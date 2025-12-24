@@ -28,29 +28,53 @@ export function calculateShopeePrice(params) {
         paymentFee,
         serviceFee,
         holidayFee,
-        enableHolidayFee,
         shippingCost,
         forwardingCost
     } = params;
 
-    // 計算總費率
-    const totalFeeRate = (activityFee + serviceFee + (enableHolidayFee ? holidayFee : 0)) / 100;
-    const paymentFeeRate = paymentFee / 100;
+    // 定義計算邏輯 (共用) - 加入迭代驗證確保利潤
+    const calculate = (cost, isHoliday) => {
+        const paymentFeeRate = paymentFee / 100;
+        const currentHolidayFee = isHoliday ? holidayFee : 0;
+        const totalFeeRate = (activityFee + serviceFee + currentHolidayFee) / 100;
 
-    // 一般價格計算
-    const normalFixedCost = productCost + forwardingCost + (shippingCost * paymentFeeRate);
-    const normalPrice = Math.round((targetProfit + normalFixedCost) / (1 - totalFeeRate - paymentFeeRate));
+        const fixedCost = cost + forwardingCost + (shippingCost * paymentFeeRate);
+        // 1. 初步反推 (可能因四捨五入導致利潤短少 1 元)
+        let price = Math.round((targetProfit + fixedCost) / (1 - totalFeeRate - paymentFeeRate));
 
-    // 優惠價格計算（如果啟用）
-    let discountPrice = 0;
+        // 2. 迭代驗證：確保扣除「四捨五入後的各項費用」後，利潤 >= 目標利潤
+        // 最多嘗試 10 次避免無窮迴圈 (通常只需 +1 或 +2)
+        for (let i = 0; i < 10; i++) {
+            // 使用 calculateProfit 進行驗證，並傳入明確的成本
+            const actualProfit = calculateProfit(price, params, 'shopee', false, isHoliday, cost);
+            if (actualProfit >= targetProfit) {
+                break;
+            }
+            price++;
+        }
+        return price;
+    };
+
+    // 1. 一般價格 (不含節日費)
+    const normalPrice = calculate(productCost, false);
+
+    // 2. 特定節日價格 (含節日費)
+    const holidayPrice = calculate(productCost, true);
+
+    // 3. 優惠價格 (如果有)
+    let normalDiscountPrice = 0;
+    let holidayDiscountPrice = 0;
+
     if (useDiscountCost && discountCost > 0) {
-        const discountFixedCost = discountCost + forwardingCost + (shippingCost * paymentFeeRate);
-        discountPrice = Math.round((targetProfit + discountFixedCost) / (1 - totalFeeRate - paymentFeeRate));
+        normalDiscountPrice = calculate(discountCost, false);
+        holidayDiscountPrice = calculate(discountCost, true);
     }
 
     return {
-        normalPrice,
-        discountPrice
+        normalPrice,       // 一般日 - 一般價
+        holidayPrice,      // 特定日 - 一般價
+        normalDiscountPrice,   // 一般日 - 優惠價
+        holidayDiscountPrice   // 特定日 - 優惠價
     };
 }
 
@@ -77,18 +101,28 @@ export function calculateMaihuoPrice(params) {
         forwardingCost
     } = params;
 
-    // 服務費率
-    const serviceFeeRate = enableServiceFee ? serviceFee / 100 : 0;
+    const calculate = (cost) => {
+        const serviceFeeRate = enableServiceFee ? serviceFee / 100 : 0;
+        const fixedCost = cost + forwardingCost;
+        let price = Math.round((targetProfit + fixedCost) / (1 - serviceFeeRate));
 
-    // 一般價格計算
-    const normalFixedCost = productCost + forwardingCost;
-    const normalPrice = Math.round((targetProfit + normalFixedCost) / (1 - serviceFeeRate));
+        // 迭代驗證
+        for (let i = 0; i < 10; i++) {
+            // 使用 calculateProfit 進行驗證，並傳入明確的成本
+            const actualProfit = calculateProfit(price, params, 'maihuo', false, false, cost);
+            if (actualProfit >= targetProfit) {
+                break;
+            }
+            price++;
+        }
+        return price;
+    };
 
-    // 優惠價格計算
+    const normalPrice = calculate(productCost);
+
     let discountPrice = 0;
     if (useDiscountCost && discountCost > 0) {
-        const discountFixedCost = discountCost + forwardingCost;
-        discountPrice = Math.round((targetProfit + discountFixedCost) / (1 - serviceFeeRate));
+        discountPrice = calculate(discountCost);
     }
 
     return {
@@ -98,14 +132,16 @@ export function calculateMaihuoPrice(params) {
 }
 
 /**
- * 計算最終利潤（驗證用）
+ * 計算最終利潤 (嚴格模式：依照四捨五入後的費用扣除)
  * @param {number} sellingPrice - 販售價
  * @param {Object} params - 成本參數
  * @param {string} platform - 平台
- * @param {boolean} isDiscount - 是否為優惠價計算
+ * @param {boolean} isDiscount - 僅用於標記 (舊邏輯)，現在主要依賴明確傳入的 explicitCost
+ * @param {boolean} isHoliday - 是否為特定節日
+ * @param {number} [explicitCost=null] - 明確指定的商品成本金額 (若未傳入則根據 isDiscount 自動判斷)
  * @returns {number} 最終利潤
  */
-export function calculateProfit(sellingPrice, params, platform, isDiscount = false) {
+export function calculateProfit(sellingPrice, params, platform, isDiscount = false, isHoliday = false, explicitCost = null) {
     if (platform === 'shopee') {
         const {
             productCost,
@@ -114,21 +150,25 @@ export function calculateProfit(sellingPrice, params, platform, isDiscount = fal
             paymentFee,
             serviceFee,
             holidayFee,
-            enableHolidayFee,
             shippingCost,
             forwardingCost
         } = params;
 
-        const cost = isDiscount ? discountCost : productCost;
+        let cost = explicitCost;
+        if (cost === null || cost === undefined) {
+            cost = isDiscount ? discountCost : productCost;
+        }
+        cost = Math.round(cost); // 成本也四捨五入
 
-        const activityCost = sellingPrice * (activityFee / 100);
-        const paymentCost = (sellingPrice + shippingCost) * (paymentFee / 100);
-        const serviceCost = sellingPrice * (serviceFee / 100);
-        const holidayCost = enableHolidayFee ? sellingPrice * (holidayFee / 100) : 0;
+        const activityCost = Math.round(sellingPrice * (activityFee / 100));
+        const paymentCost = Math.round((sellingPrice + shippingCost) * (paymentFee / 100));
+        const serviceCost = Math.round(sellingPrice * (serviceFee / 100));
+        const holidayCost = Math.round(isHoliday ? sellingPrice * (holidayFee / 100) : 0);
 
-        const profit = sellingPrice - activityCost - paymentCost - serviceCost - holidayCost - cost - forwardingCost;
+        // Profit = Price - Sum(RoundedCosts)
+        const totalCosts = cost + forwardingCost + activityCost + paymentCost + serviceCost + holidayCost;
+        return sellingPrice - totalCosts;
 
-        return Math.round(profit);
     } else if (platform === 'maihuo') {
         const {
             productCost,
@@ -138,11 +178,16 @@ export function calculateProfit(sellingPrice, params, platform, isDiscount = fal
             forwardingCost
         } = params;
 
-        const cost = isDiscount ? discountCost : productCost;
-        const serviceCost = enableServiceFee ? sellingPrice * (serviceFee / 100) : 0;
-        const profit = sellingPrice - serviceCost - cost - forwardingCost;
+        let cost = explicitCost;
+        if (cost === null || cost === undefined) {
+            cost = isDiscount ? discountCost : productCost;
+        }
+        cost = Math.round(cost);
 
-        return Math.round(profit);
+        const serviceCost = Math.round(enableServiceFee ? sellingPrice * (serviceFee / 100) : 0);
+
+        const totalCosts = cost + forwardingCost + serviceCost;
+        return sellingPrice - totalCosts;
     }
 
     return 0;
@@ -156,7 +201,7 @@ export function calculateProfit(sellingPrice, params, platform, isDiscount = fal
  * @param {boolean} isDiscount - 是否為優惠價
  * @returns {Object} 成本結構
  */
-export function calculateCostBreakdown(sellingPrice, params, platform, isDiscount = false) {
+export function calculateCostBreakdown(sellingPrice, params, platform, isDiscount = false, isHoliday = false) {
     if (platform === 'shopee') {
         const {
             productCost,
@@ -165,25 +210,29 @@ export function calculateCostBreakdown(sellingPrice, params, platform, isDiscoun
             paymentFee,
             serviceFee,
             holidayFee,
-            enableHolidayFee,
             shippingCost,
             forwardingCost
         } = params;
 
-        const cost = isDiscount ? discountCost : productCost;
-        const activityCost = sellingPrice * (activityFee / 100);
-        const paymentCost = (sellingPrice + shippingCost) * (paymentFee / 100);
-        const serviceCost = sellingPrice * (serviceFee / 100);
-        const holidayCost = enableHolidayFee ? sellingPrice * (holidayFee / 100) : 0;
-        const profit = calculateProfit(sellingPrice, params, platform, isDiscount);
+        const cost = Math.round(isDiscount ? discountCost : productCost);
+        const activityCost = Math.round(sellingPrice * (activityFee / 100));
+        const paymentCost = Math.round((sellingPrice + shippingCost) * (paymentFee / 100));
+        const serviceCost = Math.round(sellingPrice * (serviceFee / 100));
+        const holidayCost = Math.round(isHoliday ? sellingPrice * (holidayFee / 100) : 0);
+
+        // 使用剩餘法計算利潤，確保總和等於售價
+        // SellingPrice = Product + Forwarding + Activity + Service + Holiday + Payment + Profit
+        const totalCosts = cost + forwardingCost + activityCost + paymentCost + serviceCost + holidayCost;
+        const profit = sellingPrice - totalCosts;
 
         return {
-            productCost: Math.round(cost),
+            productCost: cost,
             forwardingCost: forwardingCost,
-            activityCost: Math.round(activityCost),
-            paymentCost: Math.round(paymentCost),
-            serviceCost: Math.round(serviceCost),
-            holidayCost: Math.round(holidayCost),
+            shippingCost: shippingCost,
+            activityCost: activityCost,
+            paymentCost: paymentCost,
+            serviceCost: serviceCost,
+            holidayCost: holidayCost,
             profit: profit,
             total: sellingPrice
         };
@@ -196,14 +245,17 @@ export function calculateCostBreakdown(sellingPrice, params, platform, isDiscoun
             forwardingCost
         } = params;
 
-        const cost = isDiscount ? discountCost : productCost;
-        const serviceCost = enableServiceFee ? sellingPrice * (serviceFee / 100) : 0;
-        const profit = calculateProfit(sellingPrice, params, platform, isDiscount);
+        const cost = Math.round(isDiscount ? discountCost : productCost);
+        const serviceCost = Math.round(enableServiceFee ? sellingPrice * (serviceFee / 100) : 0);
+
+        // 使用剩餘法計算利潤
+        const totalCosts = cost + forwardingCost + serviceCost;
+        const profit = sellingPrice - totalCosts;
 
         return {
-            productCost: Math.round(cost),
+            productCost: cost,
             forwardingCost: forwardingCost,
-            serviceCost: Math.round(serviceCost),
+            serviceCost: serviceCost,
             profit: profit,
             total: sellingPrice
         };
